@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-08-02T23:35:32Z",
+  "timestamp": "2026-08-02T23:53:18Z",
   "mode": "baseline",
   "order_count": 200,
   "contenders_per_order": 10,
@@ -8,10 +8,10 @@
   "successful_attempts": 200,
   "version_conflicts": 1800,
   "unexpected_errors": 0,
-  "elapsed_seconds": 0.227207667,
-  "throughput_per_second": 8802.519855106826,
-  "average_latency_ms": 5.622,
-  "p95_latency_ms": 9.561,
+  "elapsed_seconds": 0.248148917,
+  "throughput_per_second": 8059.676520772404,
+  "average_latency_ms": 6.132,
+  "p95_latency_ms": 10.275,
   "allocated_orders": 200,
   "history_events": 400
 }

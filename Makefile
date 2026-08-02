@@ -1,6 +1,9 @@
 TEST_DATABASE_URL ?= postgres://ordersync:ordersync@localhost:5433/ordersync_test?sslmode=disable
 BENCH_DATABASE_URL ?= postgres://ordersync:ordersync@localhost:5433/ordersync_bench?sslmode=disable
-.PHONY: test-db-reset test-integration test-all test-concurrency test-race bench-db-reset benchmark-baseline
+BENCH_ORDERS ?= 200
+BENCH_CONTENDERS ?= 10
+BENCH_WORKERS ?= 50
+.PHONY: test-db-reset test-integration test-all test-concurrency test-race bench-db-reset benchmark-baseline benchmark-optimized benchmark-compare benchmark-all
 
 test-db-reset:
 	docker compose up -d db
@@ -21,7 +24,30 @@ bench-db-reset:
 	docker compose exec -T db psql -v ON_ERROR_STOP=1 -U ordersync -d ordersync_bench < migrations/001_init.up.sql
 
 benchmark-baseline: bench-db-reset
-	BENCH_DATABASE_URL="$(BENCH_DATABASE_URL)" go run ./cmd/benchmark -mode=baseline -orders=200 -contenders=10 -workers=50 -output=benchmarks/results/baseline.json
+	BENCH_DATABASE_URL="$(BENCH_DATABASE_URL)" go run ./cmd/benchmark \
+		-mode=baseline \
+		-orders=$(BENCH_ORDERS) \
+		-contenders=$(BENCH_CONTENDERS) \
+		-workers=$(BENCH_WORKERS) \
+		-output=benchmarks/results/baseline.json
+benchmark-optimized: bench-db-reset
+	BENCH_DATABASE_URL="$(BENCH_DATABASE_URL)" go run ./cmd/benchmark \
+		-mode=optimized \
+		-orders=$(BENCH_ORDERS) \
+		-contenders=$(BENCH_CONTENDERS) \
+		-workers=$(BENCH_WORKERS) \
+		-output=benchmarks/results/optimized.json
+
+benchmark-compare:
+	go run ./cmd/benchmarkcompare \
+		-baseline=benchmarks/results/baseline.json \
+		-optimized=benchmarks/results/optimized.json \
+		-json=benchmarks/results/comparison.json \
+		-markdown=benchmarks/results/comparison.md
+benchmark-all:
+	$(MAKE) benchmark-baseline
+	$(MAKE) benchmark-optimized
+	$(MAKE) benchmark-compare
 test-all:
 	go test ./...
 	$(MAKE) test-integration

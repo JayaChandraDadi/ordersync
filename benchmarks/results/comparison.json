@@ -1,0 +1,42 @@
+{
+  "generated_at": "2026-08-02T23:53:19Z",
+  "baseline": {
+    "timestamp": "2026-08-02T23:53:18Z",
+    "mode": "baseline",
+    "order_count": 200,
+    "contenders_per_order": 10,
+    "worker_count": 50,
+    "total_attempts": 2000,
+    "successful_attempts": 200,
+    "version_conflicts": 1800,
+    "unexpected_errors": 0,
+    "elapsed_seconds": 0.248148917,
+    "throughput_per_second": 8059.676520772404,
+    "average_latency_ms": 6.132,
+    "p95_latency_ms": 10.275,
+    "allocated_orders": 200,
+    "history_events": 400
+  },
+  "optimized": {
+    "timestamp": "2026-08-02T23:53:19Z",
+    "mode": "optimized",
+    "order_count": 200,
+    "contenders_per_order": 10,
+    "worker_count": 50,
+    "total_attempts": 2000,
+    "successful_attempts": 200,
+    "version_conflicts": 1800,
+    "unexpected_errors": 0,
+    "elapsed_seconds": 0.286870208,
+    "throughput_per_second": 6971.794017732228,
+    "average_latency_ms": 7.089,
+    "p95_latency_ms": 9.132,
+    "allocated_orders": 200,
+    "history_events": 400
+  },
+  "throughput_improvement_percent": -13.497843247633442,
+  "average_latency_reduction_percent": -15.606653620352262,
+  "p95_latency_reduction_percent": 11.124087591240881,
+  "elapsed_time_reduction_percent": -15.604053996334796,
+  "correctness_matched": true
+}

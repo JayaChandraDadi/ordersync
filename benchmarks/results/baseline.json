@@ -1,0 +1,17 @@
+{
+  "timestamp": "2026-08-02T23:35:32Z",
+  "mode": "baseline",
+  "order_count": 200,
+  "contenders_per_order": 10,
+  "worker_count": 50,
+  "total_attempts": 2000,
+  "successful_attempts": 200,
+  "version_conflicts": 1800,
+  "unexpected_errors": 0,
+  "elapsed_seconds": 0.227207667,
+  "throughput_per_second": 8802.519855106826,
+  "average_latency_ms": 5.622,
+  "p95_latency_ms": 9.561,
+  "allocated_orders": 200,
+  "history_events": 400
+}

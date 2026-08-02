@@ -4,12 +4,14 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 )
 
 // Config contains settings needed by the OrderSync application.
 type Config struct {
-	AppEnv   string
-	HTTPPort int
+	AppEnv      string
+	HTTPPort    int
+	DatabaseURL string
 }
 
 // Load reads configuration values from environment variables.
@@ -30,9 +32,21 @@ func Load() (Config, error) {
 		)
 	}
 
+	databaseURL := getEnv(
+		"DATABASE_URL",
+		"postgres://ordersync:ordersync@localhost:5433/ordersync?sslmode=disable",
+	)
+
+	if strings.TrimSpace(databaseURL) == "" {
+		return Config{}, fmt.Errorf(
+			"DATABASE_URL cannot be empty",
+		)
+	}
+
 	cfg := Config{
-		AppEnv:   getEnv("APP_ENV", "development"),
-		HTTPPort: port,
+		AppEnv:      getEnv("APP_ENV", "development"),
+		HTTPPort:    port,
+		DatabaseURL: databaseURL,
 	}
 
 	return cfg, nil

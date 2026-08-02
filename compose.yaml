@@ -1,0 +1,28 @@
+services:
+  db:
+    image: postgres:17-alpine
+    container_name: ordersync-db
+
+    environment:
+      POSTGRES_DB: ordersync
+      POSTGRES_USER: ordersync
+      POSTGRES_PASSWORD: ordersync
+
+    ports:
+      - "5433:5432"
+
+    volumes:
+      - ordersync_postgres_data:/var/lib/postgresql/data
+
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ordersync -d ordersync"
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  ordersync_postgres_data:

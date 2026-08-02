@@ -5,7 +5,17 @@ import (
 	"fmt"
 )
 
-var ErrNilOrder = errors.New("order cannot be nil")
+var (
+	ErrNilOrder = errors.New("order cannot be nil")
+
+	ErrOrderNotFound = errors.New(
+		"order not found",
+	)
+
+	ErrDuplicateOrder = errors.New(
+		"an order with this retailer and external order ID already exists",
+	)
+)
 
 // InvalidStatusError is returned when an unsupported status is provided.
 type InvalidStatusError struct {
@@ -13,7 +23,10 @@ type InvalidStatusError struct {
 }
 
 func (e InvalidStatusError) Error() string {
-	return fmt.Sprintf("invalid order status %q", e.Status)
+	return fmt.Sprintf(
+		"invalid order status %q",
+		e.Status,
+	)
 }
 
 // InvalidTransitionError is returned when an order cannot move

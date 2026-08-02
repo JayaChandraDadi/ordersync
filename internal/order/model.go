@@ -1,5 +1,7 @@
 package order
 
+import "time"
+
 // Order represents the current state of a customer order.
 type Order struct {
 	ID              string
@@ -10,10 +12,16 @@ type Order struct {
 	Carrier         string
 	TrackingNumber  string
 	ReturnReason    string
-	Version         int
+	Version         int64
+	Items           []OrderItem
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
 }
 
 // OrderItem represents one product included in an order.
+//
+// UnitPrice is stored in cents.
+// For example, $49.99 is stored as 4999.
 type OrderItem struct {
 	ID          string
 	OrderID     string

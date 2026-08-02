@@ -162,3 +162,149 @@ func (s *Service) GetByID(
 
 	return found, nil
 }
+
+// TransitionStatus validates and applies an order lifecycle transition.
+func (s *Service) TransitionStatus(
+	ctx context.Context,
+	orderID string,
+	request TransitionRequest,
+) (*Order, error) {
+	orderID = strings.TrimSpace(orderID)
+
+	if orderID == "" {
+		return nil, ValidationError{
+			Field:   "order_id",
+			Message: "is required",
+		}
+	}
+
+	request.TargetStatus = Status(
+		strings.ToUpper(
+			strings.TrimSpace(
+				request.TargetStatus.String(),
+			),
+		),
+	)
+
+	request.ActorID = strings.TrimSpace(
+		request.ActorID,
+	)
+
+	request.Reason = strings.TrimSpace(
+		request.Reason,
+	)
+
+	request.SupplierID = strings.TrimSpace(
+		request.SupplierID,
+	)
+
+	request.Carrier = strings.TrimSpace(
+		request.Carrier,
+	)
+
+	request.TrackingNumber = strings.TrimSpace(
+		request.TrackingNumber,
+	)
+
+	request.ReturnReason = strings.TrimSpace(
+		request.ReturnReason,
+	)
+
+	if request.ActorID == "" {
+		return nil, ValidationError{
+			Field:   "actor_id",
+			Message: "is required",
+		}
+	}
+
+	currentOrder, err := s.repository.GetByID(
+		ctx,
+		orderID,
+	)
+
+	if err != nil {
+		return nil, fmt.Errorf(
+			"retrieve order before transition: %w",
+			err,
+		)
+	}
+
+	previousStatus := currentOrder.Status
+	previousVersion := currentOrder.Version
+
+	// Create a copy so the retrieved order is not mutated if the
+	// database operation later fails.
+	nextOrder := *currentOrder
+
+	if err := nextOrder.ApplyTransition(
+		request,
+	); err != nil {
+		return nil, err
+	}
+
+	auditReason := request.Reason
+
+	if auditReason == "" {
+		auditReason = defaultTransitionReason(
+			request.TargetStatus,
+			request.ReturnReason,
+		)
+	}
+
+	updatedOrder, err := s.repository.Transition(
+		ctx,
+		TransitionOrderParams{
+			OrderID:         currentOrder.ID,
+			ExpectedVersion: previousVersion,
+
+			FromStatus: previousStatus,
+			ToStatus:   nextOrder.Status,
+
+			SupplierID:     nextOrder.SupplierID,
+			Carrier:        nextOrder.Carrier,
+			TrackingNumber: nextOrder.TrackingNumber,
+			ReturnReason:   nextOrder.ReturnReason,
+
+			ActorID: request.ActorID,
+			Reason:  auditReason,
+		},
+	)
+
+	if err != nil {
+		return nil, fmt.Errorf(
+			"transition order status: %w",
+			err,
+		)
+	}
+
+	// Order items do not change during a status transition.
+	updatedOrder.Items = append(
+		[]OrderItem(nil),
+		currentOrder.Items...,
+	)
+
+	return updatedOrder, nil
+}
+
+func defaultTransitionReason(
+	targetStatus Status,
+	returnReason string,
+) string {
+	switch targetStatus {
+	case StatusAllocated:
+		return "order allocated"
+
+	case StatusShipped:
+		return "order shipped"
+
+	case StatusReturned:
+		if returnReason != "" {
+			return returnReason
+		}
+
+		return "order returned"
+
+	default:
+		return "order status updated"
+	}
+}

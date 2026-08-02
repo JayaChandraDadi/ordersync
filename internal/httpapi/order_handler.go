@@ -22,6 +22,11 @@ type OrderService interface {
 		ctx context.Context,
 		orderID string,
 	) (*order.Order, error)
+	TransitionStatus(
+		ctx context.Context,
+		orderID string,
+		request order.TransitionRequest,
+	) (*order.Order, error)
 }
 
 // OrderHandler handles HTTP order requests.
@@ -240,7 +245,17 @@ func (h *OrderHandler) handleServiceError(
 			transitionError.Error(),
 			"target_status",
 		)
-
+	case errors.Is(
+		err,
+		order.ErrOrderVersionConflict,
+	):
+		writeAPIError(
+			w,
+			http.StatusConflict,
+			"ORDER_VERSION_CONFLICT",
+			order.ErrOrderVersionConflict.Error(),
+			"",
+		)
 	default:
 		h.logger.Error(
 			"order request failed",
@@ -258,6 +273,72 @@ func (h *OrderHandler) handleServiceError(
 			"INTERNAL_SERVER_ERROR",
 			"an unexpected error occurred",
 			"",
+		)
+	}
+}
+
+// TransitionStatus handles PATCH /api/v1/orders/{orderID}/status.
+func (h *OrderHandler) TransitionStatus(
+	w http.ResponseWriter,
+	r *http.Request,
+) {
+	orderID := r.PathValue("orderID")
+
+	var request transitionOrderRequest
+
+	if err := decodeJSON(
+		w,
+		r,
+		&request,
+	); err != nil {
+		writeAPIError(
+			w,
+			http.StatusBadRequest,
+			"INVALID_JSON",
+			err.Error(),
+			"",
+		)
+
+		return
+	}
+
+	updated, err := h.service.TransitionStatus(
+		r.Context(),
+		orderID,
+		order.TransitionRequest{
+			TargetStatus: order.Status(
+				request.TargetStatus,
+			),
+			SupplierID:     request.SupplierID,
+			Carrier:        request.Carrier,
+			TrackingNumber: request.TrackingNumber,
+			ReturnReason:   request.ReturnReason,
+			ActorID:        request.ActorID,
+			Reason:         request.Reason,
+		},
+	)
+
+	if err != nil {
+		h.handleServiceError(
+			w,
+			r,
+			err,
+		)
+
+		return
+	}
+
+	if err := writeJSON(
+		w,
+		http.StatusOK,
+		newOrderResponse(updated),
+	); err != nil {
+		h.logger.Error(
+			"failed to write transition response",
+			"error",
+			err,
+			"order_id",
+			updated.ID,
 		)
 	}
 }

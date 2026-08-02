@@ -16,6 +16,11 @@ type fakeRepository struct {
 		ctx context.Context,
 		orderID string,
 	) (*Order, error)
+
+	transitionFunction func(
+		ctx context.Context,
+		params TransitionOrderParams,
+	) (*Order, error)
 }
 
 func (f *fakeRepository) Create(
@@ -31,7 +36,15 @@ func (f *fakeRepository) GetByID(
 ) (*Order, error) {
 	return f.getByIDFunction(ctx, orderID)
 }
-
+func (f *fakeRepository) Transition(
+	ctx context.Context,
+	params TransitionOrderParams,
+) (*Order, error) {
+	return f.transitionFunction(
+		ctx,
+		params,
+	)
+}
 func TestServiceCreateNormalizesInput(t *testing.T) {
 	var received CreateOrderParams
 
@@ -215,5 +228,175 @@ func TestServiceCreateValidation(t *testing.T) {
 				)
 			}
 		})
+	}
+}
+func TestServiceTransitionStatus(t *testing.T) {
+	var received TransitionOrderParams
+
+	repository := &fakeRepository{
+		getByIDFunction: func(
+			ctx context.Context,
+			orderID string,
+		) (*Order, error) {
+			return &Order{
+				ID:         orderID,
+				RetailerID: "retailer-10",
+				Status:     StatusPlaced,
+				Version:    1,
+				Items: []OrderItem{
+					{
+						ID:          "item-1",
+						SKU:         "SKU-100",
+						ProductName: "Keyboard",
+						Quantity:    1,
+						UnitPrice:   4999,
+					},
+				},
+			}, nil
+		},
+
+		transitionFunction: func(
+			ctx context.Context,
+			params TransitionOrderParams,
+		) (*Order, error) {
+			received = params
+
+			return &Order{
+				ID:         params.OrderID,
+				RetailerID: "retailer-10",
+				SupplierID: params.SupplierID,
+				Status:     params.ToStatus,
+				Version:    params.ExpectedVersion + 1,
+			}, nil
+		},
+	}
+
+	service := NewService(repository)
+
+	updated, err := service.TransitionStatus(
+		context.Background(),
+		"order-101",
+		TransitionRequest{
+			TargetStatus: StatusAllocated,
+			SupplierID:   " supplier-22 ",
+			ActorID:      " allocation-service ",
+			Reason:       " supplier selected ",
+		},
+	)
+
+	if err != nil {
+		t.Fatalf(
+			"TransitionStatus() returned unexpected error: %v",
+			err,
+		)
+	}
+
+	if received.ExpectedVersion != 1 {
+		t.Fatalf(
+			"expected version = %d, want 1",
+			received.ExpectedVersion,
+		)
+	}
+
+	if received.FromStatus != StatusPlaced {
+		t.Fatalf(
+			"from status = %s, want %s",
+			received.FromStatus,
+			StatusPlaced,
+		)
+	}
+
+	if received.ToStatus != StatusAllocated {
+		t.Fatalf(
+			"to status = %s, want %s",
+			received.ToStatus,
+			StatusAllocated,
+		)
+	}
+
+	if received.SupplierID != "supplier-22" {
+		t.Fatalf(
+			"supplier ID = %q, want supplier-22",
+			received.SupplierID,
+		)
+	}
+
+	if updated.Version != 2 {
+		t.Fatalf(
+			"updated version = %d, want 2",
+			updated.Version,
+		)
+	}
+
+	if len(updated.Items) != 1 {
+		t.Fatalf(
+			"updated item count = %d, want 1",
+			len(updated.Items),
+		)
+	}
+}
+
+func TestServiceTransitionStatusRejectsInvalidTransition(
+	t *testing.T,
+) {
+	transitionCalled := false
+
+	repository := &fakeRepository{
+		getByIDFunction: func(
+			ctx context.Context,
+			orderID string,
+		) (*Order, error) {
+			return &Order{
+				ID:      orderID,
+				Status:  StatusPlaced,
+				Version: 1,
+			}, nil
+		},
+
+		transitionFunction: func(
+			ctx context.Context,
+			params TransitionOrderParams,
+		) (*Order, error) {
+			transitionCalled = true
+
+			return nil, nil
+		},
+	}
+
+	service := NewService(repository)
+
+	_, err := service.TransitionStatus(
+		context.Background(),
+		"order-101",
+		TransitionRequest{
+			TargetStatus:   StatusShipped,
+			Carrier:        "UPS",
+			TrackingNumber: "1Z123",
+			ActorID:        "supplier-api",
+		},
+	)
+
+	if err == nil {
+		t.Fatal(
+			"TransitionStatus() returned nil, expected error",
+		)
+	}
+
+	var transitionError InvalidTransitionError
+
+	if !errors.As(
+		err,
+		&transitionError,
+	) {
+		t.Fatalf(
+			"error type = %T, want InvalidTransitionError",
+			err,
+		)
+	}
+
+	if transitionCalled {
+		t.Fatal(
+			"repository transition should not be called",
+		)
 	}
 }

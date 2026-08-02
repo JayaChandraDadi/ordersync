@@ -15,6 +15,10 @@ var (
 	ErrDuplicateOrder = errors.New(
 		"an order with this retailer and external order ID already exists",
 	)
+
+	ErrOrderVersionConflict = errors.New(
+		"the order was modified by another request",
+	)
 )
 
 // InvalidStatusError is returned when an unsupported status is provided.

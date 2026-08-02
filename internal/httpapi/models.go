@@ -34,7 +34,15 @@ type orderResponse struct {
 	CreatedAt       time.Time           `json:"created_at"`
 	UpdatedAt       time.Time           `json:"updated_at"`
 }
-
+type transitionOrderRequest struct {
+	TargetStatus   string `json:"target_status"`
+	SupplierID     string `json:"supplier_id"`
+	Carrier        string `json:"carrier"`
+	TrackingNumber string `json:"tracking_number"`
+	ReturnReason   string `json:"return_reason"`
+	ActorID        string `json:"actor_id"`
+	Reason         string `json:"reason"`
+}
 type orderItemResponse struct {
 	ID             string `json:"id"`
 	SKU            string `json:"sku"`

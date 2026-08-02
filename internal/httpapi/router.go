@@ -34,6 +34,9 @@ func NewRouter(
 		"GET /api/v1/orders/{orderID}",
 		orderHandler.GetByID,
 	)
-
+	mux.HandleFunc(
+		"PATCH /api/v1/orders/{orderID}/status",
+		orderHandler.TransitionStatus,
+	)
 	return mux
 }

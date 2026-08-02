@@ -251,6 +251,13 @@ func (r *PostgresRepository) GetByID(
 		return nil, ErrOrderNotFound
 	}
 
+	if isInvalidUUIDError(err) {
+		return nil, ValidationError{
+			Field:   "order_id",
+			Message: "must be a valid UUID",
+		}
+	}
+
 	if err != nil {
 		return nil, fmt.Errorf(
 			"query order by ID: %w",
@@ -335,4 +342,13 @@ func isDuplicateOrderError(err error) bool {
 	return postgresError.Code == "23505" &&
 		postgresError.ConstraintName ==
 			"orders_retailer_external_unique"
+}
+func isInvalidUUIDError(err error) bool {
+	var postgresError *pgconn.PgError
+
+	if !errors.As(err, &postgresError) {
+		return false
+	}
+
+	return postgresError.Code == "22P02"
 }

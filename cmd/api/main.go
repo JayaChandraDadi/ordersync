@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/JayaChandraDadi/ordersync/internal/config"
+	"github.com/JayaChandraDadi/ordersync/internal/httpapi"
+	"github.com/JayaChandraDadi/ordersync/internal/order"
 	"github.com/JayaChandraDadi/ordersync/internal/platform/database"
 )
 
@@ -25,7 +27,10 @@ func main() {
 	}
 
 	logger := slog.New(
-		slog.NewJSONHandler(os.Stdout, nil),
+		slog.NewJSONHandler(
+			os.Stdout,
+			nil,
+		),
 	)
 
 	databaseContext, cancelDatabaseContext :=
@@ -57,35 +62,17 @@ func main() {
 		"PostgreSQL connection established",
 	)
 
-	mux := http.NewServeMux()
+	repository := order.NewPostgresRepository(pool)
 
-	mux.HandleFunc(
-		"GET /",
-		func(
-			w http.ResponseWriter,
-			r *http.Request,
-		) {
-			w.Header().Set(
-				"Content-Type",
-				"application/json",
-			)
+	service := order.NewService(repository)
 
-			w.WriteHeader(http.StatusOK)
+	orderHandler := httpapi.NewOrderHandler(
+		service,
+		logger,
+	)
 
-			_, err := w.Write(
-				[]byte(
-					`{"service":"ordersync","status":"running"}`,
-				),
-			)
-
-			if err != nil {
-				logger.Error(
-					"failed to write response",
-					"error",
-					err,
-				)
-			}
-		},
+	router := httpapi.NewRouter(
+		orderHandler,
 	)
 
 	address := fmt.Sprintf(
@@ -95,7 +82,7 @@ func main() {
 
 	server := &http.Server{
 		Addr:              address,
-		Handler:           mux,
+		Handler:           router,
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 

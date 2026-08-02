@@ -1,6 +1,6 @@
 TEST_DATABASE_URL ?= postgres://ordersync:ordersync@localhost:5433/ordersync_test?sslmode=disable
 
-.PHONY: test-db-reset test-integration test-all
+.PHONY: test-db-reset test-integration test-all test-concurrency test-race
 
 test-db-reset:
 	docker compose up -d db
@@ -16,3 +16,8 @@ test-integration: test-db-reset
 test-all:
 	go test ./...
 	$(MAKE) test-integration
+test-concurrency: test-db-reset
+	TEST_DATABASE_URL="$(TEST_DATABASE_URL)" go test -tags=integration -race -count=1 -timeout=60s -v -run "Concurrent" ./tests/integration
+
+test-race:
+	go test -race ./...

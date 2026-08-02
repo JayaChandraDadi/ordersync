@@ -2,10 +2,13 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
+	"os/signal"
+	"syscall"
 	"time"
 
 	"github.com/JayaChandraDadi/ordersync/internal/config"
@@ -15,15 +18,24 @@ import (
 )
 
 func main() {
-	cfg, err := config.Load()
-	if err != nil {
+	if err := run(); err != nil {
 		fmt.Fprintf(
 			os.Stderr,
-			"failed to load configuration: %v\n",
+			"OrderSync stopped with an error: %v\n",
 			err,
 		)
 
 		os.Exit(1)
+	}
+}
+
+func run() error {
+	cfg, err := config.Load()
+	if err != nil {
+		return fmt.Errorf(
+			"load configuration: %w",
+			err,
+		)
 	}
 
 	logger := slog.New(
@@ -47,13 +59,10 @@ func main() {
 	cancelDatabaseContext()
 
 	if err != nil {
-		logger.Error(
-			"failed to connect to PostgreSQL",
-			"error",
+		return fmt.Errorf(
+			"connect to PostgreSQL: %w",
 			err,
 		)
-
-		os.Exit(1)
 	}
 
 	defer pool.Close()
@@ -63,7 +72,6 @@ func main() {
 	)
 
 	repository := order.NewPostgresRepository(pool)
-
 	service := order.NewService(repository)
 
 	orderHandler := httpapi.NewOrderHandler(
@@ -71,8 +79,15 @@ func main() {
 		logger,
 	)
 
+	healthHandler := httpapi.NewHealthHandler(
+		pool,
+		logger,
+	)
+
 	router := httpapi.NewRouter(
 		orderHandler,
+		healthHandler,
+		logger,
 	)
 
 	address := fmt.Sprintf(
@@ -84,26 +99,73 @@ func main() {
 		Addr:              address,
 		Handler:           router,
 		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      15 * time.Second,
+		IdleTimeout:       60 * time.Second,
 	}
 
-	logger.Info(
-		"OrderSync server starting",
-		"environment",
-		cfg.AppEnv,
-		"address",
-		address,
-	)
+	serverErrors := make(chan error, 1)
 
-	err = server.ListenAndServe()
+	go func() {
+		logger.Info(
+			"OrderSync server starting",
+			"environment",
+			cfg.AppEnv,
+			"address",
+			address,
+		)
 
-	if err != nil &&
-		err != http.ErrServerClosed {
-		logger.Error(
-			"OrderSync server stopped unexpectedly",
-			"error",
+		serverErrors <- server.ListenAndServe()
+	}()
+
+	shutdownSignal, stopSignalNotifications :=
+		signal.NotifyContext(
+			context.Background(),
+			os.Interrupt,
+			syscall.SIGTERM,
+		)
+
+	defer stopSignalNotifications()
+
+	select {
+	case err := <-serverErrors:
+		if errors.Is(err, http.ErrServerClosed) {
+			return nil
+		}
+
+		return fmt.Errorf(
+			"serve HTTP requests: %w",
 			err,
 		)
 
-		os.Exit(1)
+	case <-shutdownSignal.Done():
+		logger.Info(
+			"shutdown signal received",
+		)
 	}
+
+	shutdownContext, cancelShutdown :=
+		context.WithTimeout(
+			context.Background(),
+			10*time.Second,
+		)
+
+	defer cancelShutdown()
+
+	if err := server.Shutdown(
+		shutdownContext,
+	); err != nil {
+		_ = server.Close()
+
+		return fmt.Errorf(
+			"gracefully shut down HTTP server: %w",
+			err,
+		)
+	}
+
+	logger.Info(
+		"OrderSync server stopped gracefully",
+	)
+
+	return nil
 }

@@ -2,6 +2,7 @@ package order
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 
@@ -534,6 +535,137 @@ func orderExistsInTransaction(
 	tx pgx.Tx,
 	orderID string,
 ) (bool, error) {
+	return orderExists(
+		ctx,
+		tx,
+		orderID,
+	)
+}
+
+// GetHistory retrieves the complete lifecycle history for an order.
+func (r *PostgresRepository) GetHistory(
+	ctx context.Context,
+	orderID string,
+) ([]StatusHistory, error) {
+	const query = `
+		SELECT
+			id,
+			order_id::TEXT,
+			COALESCE(from_status, ''),
+			to_status,
+			actor_id,
+			COALESCE(reason, ''),
+			metadata::TEXT,
+			created_at
+		FROM order_status_history
+		WHERE order_id = $1::UUID
+		ORDER BY id
+	`
+
+	rows, err := r.pool.Query(
+		ctx,
+		query,
+		orderID,
+	)
+
+	if isInvalidUUIDError(err) {
+		return nil, ValidationError{
+			Field:   "order_id",
+			Message: "must be a valid UUID",
+		}
+	}
+
+	if err != nil {
+		return nil, fmt.Errorf(
+			"query order history: %w",
+			err,
+		)
+	}
+
+	defer rows.Close()
+
+	history := make([]StatusHistory, 0)
+
+	for rows.Next() {
+		var event StatusHistory
+		var fromStatus string
+		var toStatus string
+		var metadataJSON string
+
+		err := rows.Scan(
+			&event.ID,
+			&event.OrderID,
+			&fromStatus,
+			&toStatus,
+			&event.ActorID,
+			&event.Reason,
+			&metadataJSON,
+			&event.CreatedAt,
+		)
+
+		if err != nil {
+			return nil, fmt.Errorf(
+				"scan order-history event: %w",
+				err,
+			)
+		}
+
+		event.FromStatus = Status(fromStatus)
+		event.ToStatus = Status(toStatus)
+		event.Metadata = make(map[string]any)
+
+		if err := json.Unmarshal(
+			[]byte(metadataJSON),
+			&event.Metadata,
+		); err != nil {
+			return nil, fmt.Errorf(
+				"decode order-history metadata: %w",
+				err,
+			)
+		}
+
+		history = append(history, event)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf(
+			"iterate order history: %w",
+			err,
+		)
+	}
+
+	if len(history) == 0 {
+		exists, err := orderExists(
+			ctx,
+			r.pool,
+			orderID,
+		)
+
+		if err != nil {
+			return nil, err
+		}
+
+		if !exists {
+			return nil, ErrOrderNotFound
+		}
+	}
+
+	return history, nil
+}
+
+type rowQuerier interface {
+	QueryRow(
+		ctx context.Context,
+		sql string,
+		args ...any,
+	) pgx.Row
+}
+
+func orderExists(
+	ctx context.Context,
+	queryer rowQuerier,
+	orderID string,
+) (bool, error) {
 	const query = `
 		SELECT EXISTS (
 			SELECT 1
@@ -544,7 +676,7 @@ func orderExistsInTransaction(
 
 	var exists bool
 
-	err := tx.QueryRow(
+	err := queryer.QueryRow(
 		ctx,
 		query,
 		orderID,

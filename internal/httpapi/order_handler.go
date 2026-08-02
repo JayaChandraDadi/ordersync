@@ -27,6 +27,10 @@ type OrderService interface {
 		orderID string,
 		request order.TransitionRequest,
 	) (*order.Order, error)
+	GetHistory(
+		ctx context.Context,
+		orderID string,
+	) ([]order.StatusHistory, error)
 }
 
 // OrderHandler handles HTTP order requests.
@@ -60,6 +64,7 @@ func (h *OrderHandler) Create(
 	); err != nil {
 		writeAPIError(
 			w,
+			r,
 			http.StatusBadRequest,
 			"INVALID_JSON",
 			err.Error(),
@@ -180,6 +185,7 @@ func (h *OrderHandler) handleServiceError(
 	):
 		writeAPIError(
 			w,
+			r,
 			http.StatusBadRequest,
 			"VALIDATION_ERROR",
 			validationError.Message,
@@ -192,6 +198,7 @@ func (h *OrderHandler) handleServiceError(
 	):
 		writeAPIError(
 			w,
+			r,
 			http.StatusNotFound,
 			"ORDER_NOT_FOUND",
 			"order was not found",
@@ -204,6 +211,7 @@ func (h *OrderHandler) handleServiceError(
 	):
 		writeAPIError(
 			w,
+			r,
 			http.StatusConflict,
 			"DUPLICATE_ORDER",
 			order.ErrDuplicateOrder.Error(),
@@ -216,6 +224,7 @@ func (h *OrderHandler) handleServiceError(
 	):
 		writeAPIError(
 			w,
+			r,
 			http.StatusBadRequest,
 			"MISSING_TRANSITION_FIELD",
 			missingFieldError.Error(),
@@ -228,6 +237,7 @@ func (h *OrderHandler) handleServiceError(
 	):
 		writeAPIError(
 			w,
+			r,
 			http.StatusBadRequest,
 			"INVALID_STATUS",
 			invalidStatusError.Error(),
@@ -240,6 +250,7 @@ func (h *OrderHandler) handleServiceError(
 	):
 		writeAPIError(
 			w,
+			r,
 			http.StatusConflict,
 			"INVALID_STATE_TRANSITION",
 			transitionError.Error(),
@@ -251,6 +262,7 @@ func (h *OrderHandler) handleServiceError(
 	):
 		writeAPIError(
 			w,
+			r,
 			http.StatusConflict,
 			"ORDER_VERSION_CONFLICT",
 			order.ErrOrderVersionConflict.Error(),
@@ -269,6 +281,7 @@ func (h *OrderHandler) handleServiceError(
 
 		writeAPIError(
 			w,
+			r,
 			http.StatusInternalServerError,
 			"INTERNAL_SERVER_ERROR",
 			"an unexpected error occurred",
@@ -293,6 +306,7 @@ func (h *OrderHandler) TransitionStatus(
 	); err != nil {
 		writeAPIError(
 			w,
+			r,
 			http.StatusBadRequest,
 			"INVALID_JSON",
 			err.Error(),
@@ -334,11 +348,48 @@ func (h *OrderHandler) TransitionStatus(
 		newOrderResponse(updated),
 	); err != nil {
 		h.logger.Error(
-			"failed to write transition response",
+			"order request failed",
+			"request_id",
+			requestIDFromContext(r.Context()),
+			"method",
+			r.Method,
+			"path",
+			r.URL.Path,
 			"error",
 			err,
+		)
+	}
+}
+
+// GetHistory handles GET /api/v1/orders/{orderID}/history.
+func (h *OrderHandler) GetHistory(
+	w http.ResponseWriter,
+	r *http.Request,
+) {
+	orderID := r.PathValue("orderID")
+
+	history, err := h.service.GetHistory(
+		r.Context(),
+		orderID,
+	)
+	if err != nil {
+		h.handleServiceError(w, r, err)
+		return
+	}
+
+	if err := writeJSON(
+		w,
+		http.StatusOK,
+		newStatusHistoryResponse(history),
+	); err != nil {
+		h.logger.Error(
+			"failed to write order-history response",
+			"request_id",
+			requestIDFromContext(r.Context()),
 			"order_id",
-			updated.ID,
+			orderID,
+			"error",
+			err,
 		)
 	}
 }

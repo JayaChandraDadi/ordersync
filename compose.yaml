@@ -24,5 +24,73 @@ services:
       timeout: 5s
       retries: 10
 
+  migrate:
+    image: postgres:17-alpine
+    container_name: ordersync-migrate
+
+    depends_on:
+      db:
+        condition: service_healthy
+
+    environment:
+      PGPASSWORD: ordersync
+
+    volumes:
+      - ./migrations:/migrations:ro
+
+    command:
+      - sh
+      - -c
+      - |
+        if [ "$$(psql -h db -U ordersync -d ordersync -tAc "SELECT to_regclass('public.orders')")" = "" ]; then
+          echo "Applying OrderSync database migration"
+          psql \
+            -v ON_ERROR_STOP=1 \
+            -h db \
+            -U ordersync \
+            -d ordersync \
+            -f /migrations/001_init.up.sql
+        else
+          echo "OrderSync database schema already exists"
+        fi
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+
+    container_name: ordersync-api
+
+    depends_on:
+      db:
+        condition: service_healthy
+
+      migrate:
+        condition: service_completed_successfully
+
+    environment:
+      APP_ENV: docker
+      HTTP_PORT: 8080
+      DATABASE_URL: postgres://ordersync:ordersync@db:5432/ordersync?sslmode=disable
+
+    ports:
+      - "8080:8080"
+
+    restart: unless-stopped
+
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "wget",
+          "--quiet",
+          "--tries=1",
+          "--spider",
+          "http://localhost:8080/health/ready"
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
 volumes:
   ordersync_postgres_data:

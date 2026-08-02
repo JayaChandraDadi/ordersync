@@ -6,6 +6,41 @@ import (
 	"github.com/JayaChandraDadi/ordersync/internal/order"
 )
 
+type statusHistoryResponse struct {
+	ID         int64          `json:"id"`
+	OrderID    string         `json:"order_id"`
+	FromStatus string         `json:"from_status,omitempty"`
+	ToStatus   string         `json:"to_status"`
+	ActorID    string         `json:"actor_id"`
+	Reason     string         `json:"reason,omitempty"`
+	Metadata   map[string]any `json:"metadata"`
+	CreatedAt  time.Time      `json:"created_at"`
+}
+
+func newStatusHistoryResponse(
+	history []order.StatusHistory,
+) []statusHistoryResponse {
+	response := make(
+		[]statusHistoryResponse,
+		len(history),
+	)
+
+	for index, event := range history {
+		response[index] = statusHistoryResponse{
+			ID:         event.ID,
+			OrderID:    event.OrderID,
+			FromStatus: event.FromStatus.String(),
+			ToStatus:   event.ToStatus.String(),
+			ActorID:    event.ActorID,
+			Reason:     event.Reason,
+			Metadata:   event.Metadata,
+			CreatedAt:  event.CreatedAt,
+		}
+	}
+
+	return response
+}
+
 type createOrderRequest struct {
 	ExternalOrderID string                   `json:"external_order_id"`
 	RetailerID      string                   `json:"retailer_id"`
@@ -56,9 +91,10 @@ type errorResponse struct {
 }
 
 type apiError struct {
-	Code    string `json:"code"`
-	Message string `json:"message"`
-	Field   string `json:"field,omitempty"`
+	Code      string `json:"code"`
+	Message   string `json:"message"`
+	Field     string `json:"field,omitempty"`
+	RequestID string `json:"request_id,omitempty"`
 }
 
 func newOrderResponse(

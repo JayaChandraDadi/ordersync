@@ -21,8 +21,21 @@ type fakeRepository struct {
 		ctx context.Context,
 		params TransitionOrderParams,
 	) (*Order, error)
+	getHistoryFunction func(
+		ctx context.Context,
+		orderID string,
+	) ([]StatusHistory, error)
 }
 
+func (f *fakeRepository) GetHistory(
+	ctx context.Context,
+	orderID string,
+) ([]StatusHistory, error) {
+	return f.getHistoryFunction(
+		ctx,
+		orderID,
+	)
+}
 func (f *fakeRepository) Create(
 	ctx context.Context,
 	params CreateOrderParams,

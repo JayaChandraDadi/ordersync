@@ -18,6 +18,18 @@ type Order struct {
 	UpdatedAt       time.Time
 }
 
+// StatusHistory represents one immutable order lifecycle event.
+type StatusHistory struct {
+	ID         int64
+	OrderID    string
+	FromStatus Status
+	ToStatus   Status
+	ActorID    string
+	Reason     string
+	Metadata   map[string]any
+	CreatedAt  time.Time
+}
+
 // OrderItem represents one product included in an order.
 //
 // UnitPrice is stored in cents.

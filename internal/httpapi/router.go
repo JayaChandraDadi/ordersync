@@ -1,10 +1,15 @@
 package httpapi
 
-import "net/http"
+import (
+	"log/slog"
+	"net/http"
+)
 
-// NewRouter configures the OrderSync HTTP routes.
+// NewRouter configures routes and HTTP middleware.
 func NewRouter(
 	orderHandler *OrderHandler,
+	healthHandler *HealthHandler,
+	logger *slog.Logger,
 ) http.Handler {
 	mux := http.NewServeMux()
 
@@ -26,6 +31,16 @@ func NewRouter(
 	)
 
 	mux.HandleFunc(
+		"GET /health/live",
+		healthHandler.Live,
+	)
+
+	mux.HandleFunc(
+		"GET /health/ready",
+		healthHandler.Ready,
+	)
+
+	mux.HandleFunc(
 		"POST /api/v1/orders",
 		orderHandler.Create,
 	)
@@ -34,9 +49,21 @@ func NewRouter(
 		"GET /api/v1/orders/{orderID}",
 		orderHandler.GetByID,
 	)
+
 	mux.HandleFunc(
 		"PATCH /api/v1/orders/{orderID}/status",
 		orderHandler.TransitionStatus,
 	)
-	return mux
+
+	mux.HandleFunc(
+		"GET /api/v1/orders/{orderID}/history",
+		orderHandler.GetHistory,
+	)
+
+	return chain(
+		mux,
+		requestIDMiddleware,
+		loggingMiddleware(logger),
+		recoveryMiddleware(logger),
+	)
 }

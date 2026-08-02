@@ -44,4 +44,8 @@ type Repository interface {
 		ctx context.Context,
 		params TransitionOrderParams,
 	) (*Order, error)
+	GetHistory(
+		ctx context.Context,
+		orderID string,
+	) ([]StatusHistory, error)
 }

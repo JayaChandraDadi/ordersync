@@ -308,3 +308,32 @@ func defaultTransitionReason(
 		return "order status updated"
 	}
 }
+
+// GetHistory retrieves an order's complete lifecycle history.
+func (s *Service) GetHistory(
+	ctx context.Context,
+	orderID string,
+) ([]StatusHistory, error) {
+	orderID = strings.TrimSpace(orderID)
+
+	if orderID == "" {
+		return nil, ValidationError{
+			Field:   "order_id",
+			Message: "is required",
+		}
+	}
+
+	history, err := s.repository.GetHistory(
+		ctx,
+		orderID,
+	)
+
+	if err != nil {
+		return nil, fmt.Errorf(
+			"retrieve order history: %w",
+			err,
+		)
+	}
+
+	return history, nil
+}

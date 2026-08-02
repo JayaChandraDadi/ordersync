@@ -130,6 +130,7 @@ func writeJSON(
 
 func writeAPIError(
 	w http.ResponseWriter,
+	r *http.Request,
 	statusCode int,
 	code string,
 	message string,
@@ -143,6 +144,9 @@ func writeAPIError(
 				Code:    code,
 				Message: message,
 				Field:   field,
+				RequestID: requestIDFromContext(
+					r.Context(),
+				),
 			},
 		},
 	)
